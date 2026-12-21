@@ -19,7 +19,7 @@ def main() -> int:
     sub.add_parser("mcp")
     args = p.parse_args()
 
-    store = RelaypadStore()
+    store = RelaypadStore(state_file=os.environ.get("RELAYPAD_STATE_FILE") or None)
     if args.cmd == "mcp":
         RelaypadMCPServer(store).serve_stdio()
         return 0

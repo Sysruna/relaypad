@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import json
+import os
 import secrets
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Set
 
 from .errors import RelaypadError
@@ -161,13 +164,85 @@ def plan_relay_teams(
 class RelaypadStore:
     """Thread-safe relay QA board, milestones, docs tree with optimistic locking, and handoff ledger."""
 
-    def __init__(self, *, clock: Callable[[], float] = time.time):
+    def __init__(self, *, clock: Callable[[], float] = time.time, state_file: Optional[str | Path] = None):
         self.clock = clock
+        self.state_file = Path(state_file) if state_file else None
         self._lock = threading.RLock()
         self._cards: Dict[str, WorkCard] = {}
         self._milestones: Dict[str, ProjectMilestone] = {}
         self._docs: Dict[str, DocNode] = {}
         self._handoffs: List[HandoffEntry] = []
+        if self.state_file and self.state_file.exists():
+            self._load_state()
+        else:
+            self._seed_default_docs()
+
+    def _seed_default_docs(self) -> None:
+        now = self.clock()
+        defaults = [
+            ("MEMORY.md", "Core Workspace Memory", "# MEMORY.md\n\n- Persistent architectural decisions and verified runtime invariants.\n"),
+            ("USER.md", "Operator Preferences", "# USER.md\n\n- Preferred mode: Dual (Mobile Timeline + Expert PC Hub)\n- Security posture: Fail-closed, zero-echo secrets\n"),
+            ("routines.md", "Scheduled 5-Minute Routines", "# routines.md\n\n- `*/5 * * * *` — 0-token HTTP 304 pulse check (`fromfive`)\n- `0 9 * * *` — Daily D-7/D-1 secret expiry audit (`safedok`)\n"),
+        ]
+        for path, title, body in defaults:
+            if path not in self._docs:
+                self._docs[path] = DocNode(path=path, title=title, content=body, link=None, version=1, updated_at=now)
+
+    def _persist(self) -> None:
+        if not self.state_file:
+            return
+        self.state_file.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "cards": {k: asdict(v) for k, v in self._cards.items()},
+            "milestones": {k: asdict(v) for k, v in self._milestones.items()},
+            "docs": {k: asdict(v) for k, v in self._docs.items()},
+            "handoffs": [asdict(h) for h in self._handoffs],
+        }
+        tmp = self.state_file.with_suffix(".tmp")
+        tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(str(tmp), str(self.state_file))
+
+    def _load_state(self) -> None:
+        try:
+            raw = json.loads(self.state_file.read_text(encoding="utf-8"))  # type: ignore[union-attr]
+            for cid, c in (raw.get("cards") or {}).items():
+                teams = [
+                    RelayTeam(
+                        team_id=t["team_id"],
+                        members=[AgentMember(**m) for m in t.get("members") or []],
+                        started_at=t.get("started_at"),
+                        responded=bool(t.get("responded")),
+                        timed_out=bool(t.get("timed_out")),
+                        quota_exhausted=bool(t.get("quota_exhausted")),
+                    )
+                    for t in (c.get("teams") or [])
+                ]
+                secs = [QASection(**s) for s in (c.get("sections") or [])]
+                self._cards[cid] = WorkCard(
+                    card_id=c["card_id"],
+                    title=c["title"],
+                    kind=c["kind"],
+                    version_tag=c.get("version_tag", ""),
+                    commit_sha=c.get("commit_sha", ""),
+                    status=c.get("status", "requested"),
+                    version=int(c.get("version", 1)),
+                    timeout_minutes=int(c.get("timeout_minutes", 10)),
+                    teams=teams,
+                    active_team_index=int(c.get("active_team_index", 0)),
+                    sections=secs,
+                    milestone_id=c.get("milestone_id"),
+                    created_at=float(c.get("created_at", 0.0)),
+                    updated_at=float(c.get("updated_at", 0.0)),
+                )
+            for mid, m in (raw.get("milestones") or {}).items():
+                self._milestones[mid] = ProjectMilestone(**m)
+            for dp, d in (raw.get("docs") or {}).items():
+                self._docs[dp] = DocNode(**d)
+            for h in (raw.get("handoffs") or []):
+                self._handoffs.append(HandoffEntry(**h))
+            self._seed_default_docs()
+        except Exception:
+            self._seed_default_docs()
 
     def create_card(
         self,
@@ -219,6 +294,7 @@ class RelaypadStore:
                         created_at=now,
                     )
                 )
+            self._persist()
             return self.get_card(cid)
 
     def get_card(self, card_id: str) -> Dict[str, Any]:
@@ -298,6 +374,7 @@ class RelaypadStore:
             c.status = new_status
             c.version += 1
             c.updated_at = self.clock()
+            self._persist()
             return self.get_card(card_id)
 
     def add_section(
@@ -359,6 +436,7 @@ class RelaypadStore:
                             responded_at=now,
                         )
                     )
+            self._persist()
             return self.get_card(card_id)
 
     def advance_timeouts(self, card_id: str) -> Dict[str, Any]:
@@ -401,6 +479,7 @@ class RelaypadStore:
                     created_at=now,
                 )
             )
+            self._persist()
             return {"advanced": True, "toTeam": nxt_team_id, "card": self.get_card(card_id)}
 
     def create_milestone(self, *, project: str, title: str, due_at: Optional[str] = None) -> Dict[str, Any]:
@@ -408,6 +487,7 @@ class RelaypadStore:
         ms = ProjectMilestone(milestone_id=mid, project=project, title=title, due_at=due_at)
         with self._lock:
             self._milestones[mid] = ms
+            self._persist()
             return {"milestoneId": ms.milestone_id, "project": ms.project, "title": ms.title, "dueAt": ms.due_at, "status": ms.status, "cardIds": list(ms.card_ids)}
 
     def list_milestones(self) -> List[Dict[str, Any]]:
@@ -452,6 +532,15 @@ class RelaypadStore:
                     raise RelaypadError("Document does not exist for expected version", 409, "version_conflict", "Conflict")
                 node = DocNode(path=clean, title=title, content=content, link=link, version=1, updated_at=now)
                 self._docs[clean] = node
+            self._persist()
+            return {"path": node.path, "title": node.title, "content": node.content, "link": node.link, "version": node.version, "updatedAt": _utc_iso(node.updated_at), "history": list(node.history)}
+
+    def get_doc(self, path: str) -> Dict[str, Any]:
+        clean = path.strip().lstrip("/")
+        with self._lock:
+            node = self._docs.get(clean)
+            if not node:
+                raise RelaypadError("Document not found", 404, "not_found", "Not Found")
             return {"path": node.path, "title": node.title, "content": node.content, "link": node.link, "version": node.version, "updatedAt": _utc_iso(node.updated_at), "history": list(node.history)}
 
     def list_docs(self) -> List[Dict[str, Any]]:

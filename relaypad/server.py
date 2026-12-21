@@ -133,6 +133,12 @@ class RelaypadHandler(BaseHTTPRequestHandler):
                 self._send(201, {"milestone": store.create_milestone(project=str(b.get("project") or ""), title=str(b.get("title") or ""), due_at=b.get("dueAt"))})
                 return
             if method == "GET" and path == "/v1/docs":
+                qs = self.path.split("?", 1)[1] if "?" in self.path else ""
+                if qs.startswith("path="):
+                    import urllib.parse
+                    dpath = urllib.parse.unquote(qs.split("=", 1)[1].split("&", 1)[0])
+                    self._send(200, {"doc": store.get_doc(dpath)})
+                    return
                 self._send(200, {"docs": store.list_docs()})
                 return
             if method == "PUT" and path == "/v1/docs":
