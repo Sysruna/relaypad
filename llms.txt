@@ -1,0 +1,6 @@
+# relaypad
+
+> Multi-agent relay QA & work board backend — cross-family team rotations, timeout handoffs, regression cards, project milestones, and shared docs tree for EreOn workspaces.
+
+- [README.md](https://github.com/Sysruna/relaypad/blob/main/README.md)
+- [manifest/sysruna-service.json](https://github.com/Sysruna/relaypad/blob/main/manifest/sysruna-service.json)

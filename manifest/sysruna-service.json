@@ -1,0 +1,13 @@
+{
+  "name": "relaypad",
+  "version": "0.1.0",
+  "status": "public",
+  "layer": "collaboration",
+  "repository": "https://github.com/Sysruna/relaypad",
+  "license": "Apache-2.0",
+  "summary": "Multi-agent relay QA and work board backend with cross-family team rotations and timeout handoffs.",
+  "interfaces": ["http", "mcp"],
+  "healthPath": "/health",
+  "authModes": ["bearer", "ufq-id"],
+  "mcpTools": ["relaypad_list_cards", "relaypad_create_card", "relaypad_plan_teams", "relaypad_add_section", "relaypad_handoff_status"]
+}

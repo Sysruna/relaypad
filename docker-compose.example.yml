@@ -1,0 +1,14 @@
+services:
+  relaypad:
+    build: .
+    container_name: relaypad
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8794:8794"
+    env_file:
+      - .env
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
