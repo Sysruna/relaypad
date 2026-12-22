@@ -93,8 +93,11 @@ class RelaypadHandler(BaseHTTPRequestHandler):
         path = self.path.split("?", 1)[0].rstrip("/") or "/"
         store = self.server.store
         try:
-            if method == "GET" and path == "/health":
+            if method == "GET" and path in ("/health", "/healthz"):
                 self._send(200, {"ok": True, "service": "relaypad", "version": __version__})
+                return
+            if method == "GET" and path in ("/ready", "/readyz"):
+                self._send(200, {"ok": True, "ready": True, "service": "relaypad", "version": __version__})
                 return
             if method == "GET" and path == "/.well-known/sysruna-service.json":
                 self._send(200, build_manifest())
