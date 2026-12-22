@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "relaypad"
-version = "0.1.0"
+version = "0.2.2"
 description = "Multi-agent relay QA & work board backend — cross-family team rotations, timeout handoffs, regression cards, project milestones, and shared docs tree for EreOn workspaces."
 readme = "README.md"
 license = { text = "Apache-2.0" }

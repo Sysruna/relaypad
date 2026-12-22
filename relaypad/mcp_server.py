@@ -27,8 +27,28 @@ class RelaypadMCPServer:
         mid = msg.get("id")
         method = msg.get("method")
         params = msg.get("params") or {}
+        if method == "notifications/initialized":
+            return None
+        if method == "server/discover":
+            return {
+                "jsonrpc": "2.0",
+                "id": mid,
+                "result": {
+                    "protocolVersion": "2026-07-28",
+                    "stateless": True,
+                    "contractsVersion": "0.2.2",
+                    "serverInfo": {
+                        "name": "relaypad",
+                        "version": __version__,
+                        "serviceUrn": f"urn:x-sysruna:adapter:sysruna/relaypad@{__version__}",
+                    },
+                    "capabilities": {"tools": {"listChanged": False}, "statelessDiscovery": True},
+                    "oauthProtectedResource": "/.well-known/oauth-protected-resource",
+                    "tools": TOOLS,
+                },
+            }
         if method == "initialize":
-            return {"jsonrpc": "2.0", "id": mid, "result": {"protocolVersion": "2024-11-05", "serverInfo": {"name": "relaypad", "version": __version__}, "capabilities": {"tools": {}}}}
+            return {"jsonrpc": "2.0", "id": mid, "result": {"protocolVersion": "2026-07-28", "serverInfo": {"name": "relaypad", "version": __version__}, "capabilities": {"tools": {}}}}
         if method == "tools/list":
             return {"jsonrpc": "2.0", "id": mid, "result": {"tools": TOOLS}}
         if method == "tools/call":

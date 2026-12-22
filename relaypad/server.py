@@ -11,6 +11,7 @@ from typing import Any, Callable, Dict, Optional, Tuple
 from . import __version__
 from .board import RelaypadStore, plan_relay_teams
 from .errors import RelaypadError
+from .mcp_server import RelaypadMCPServer
 
 CARD_RE = re.compile(r"^/v1/cards/([^/]+)$")
 CARD_ACT_RE = re.compile(r"^/v1/cards/([^/]+)/(sections|transition|advance)$")
@@ -19,7 +20,10 @@ CARD_ACT_RE = re.compile(r"^/v1/cards/([^/]+)/(sections|transition|advance)$")
 def build_manifest() -> Dict[str, Any]:
     return {
         "name": "relaypad",
+        "service_urn": f"urn:x-sysruna:adapter:sysruna/relaypad@{__version__}",
         "version": __version__,
+        "contracts_version": "0.2.2",
+        "mcp_protocol_version": "2026-07-28",
         "status": "public",
         "layer": "collaboration",
         "repository": "https://github.com/Sysruna/relaypad",
@@ -27,7 +31,8 @@ def build_manifest() -> Dict[str, Any]:
         "summary": "Multi-agent relay QA and work board backend with cross-family team rotations and timeout handoffs.",
         "interfaces": ["http", "mcp"],
         "healthPath": "/health",
-        "authModes": ["bearer", "ufq-id"],
+        "mcpEndpoint": "/mcp",
+        "authModes": ["bearer", "ufq-id", "oauth2.1"],
         "mcpTools": ["relaypad_list_cards", "relaypad_create_card", "relaypad_plan_teams", "relaypad_add_section", "relaypad_handoff_status"],
     }
 
@@ -38,6 +43,7 @@ class _RelaypadServer(ThreadingHTTPServer):
 
     def __init__(self, addr: Tuple[str, int], handler_cls, store: RelaypadStore, *, api_token: Optional[str] = None, ufq_verifier: Optional[Callable[[str, str], bool]] = None):
         self.store = store
+        self.mcp = RelaypadMCPServer(store)
         self.api_token = api_token
         self.ufq_verifier = ufq_verifier
         super().__init__(addr, handler_cls)
@@ -92,6 +98,24 @@ class RelaypadHandler(BaseHTTPRequestHandler):
                 return
             if method == "GET" and path == "/.well-known/sysruna-service.json":
                 self._send(200, build_manifest())
+                return
+            if method == "GET" and path == "/.well-known/oauth-protected-resource":
+                proto = (self.headers.get("X-Forwarded-Proto") or "http").split(",", 1)[0].strip()
+                host = (self.headers.get("Host") or "localhost").strip()
+                self._send(200, {
+                    "resource": f"{proto}://{host}",
+                    "bearer_methods_supported": ["header"],
+                    "scopes_supported": ["relaypad:read", "relaypad:write"],
+                    "mcp_protocol_version": "2026-07-28",
+                    "resource_documentation": "https://github.com/Sysruna/relaypad",
+                })
+                return
+            if method == "POST" and path == "/mcp":
+                b = self._read_json()
+                if b.get("method") != "server/discover":
+                    self._check_auth()
+                resp = self.server.mcp.handle_message(b)
+                self._send(200, resp or {"jsonrpc": "2.0", "result": None})
                 return
             self._check_auth()
 
