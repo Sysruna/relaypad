@@ -11,6 +11,7 @@ from typing import Any, Callable, Dict, Optional, Tuple
 from . import __version__
 from .board import RelaypadStore, plan_relay_teams
 from .errors import RelaypadError
+from .evals import evaluate_four_gates
 from .mcp_server import RelaypadMCPServer
 
 CARD_RE = re.compile(r"^/v1/cards/([^/]+)$")
@@ -171,6 +172,10 @@ class RelaypadHandler(BaseHTTPRequestHandler):
             if method == "PUT" and path == "/v1/docs":
                 b = self._read_json()
                 self._send(200, {"doc": store.upsert_doc(path=str(b.get("path") or ""), title=str(b.get("title") or ""), content=str(b.get("content") or ""), link=b.get("link"), expected_version=b.get("expectedVersion"))})
+                return
+            if method == "POST" and path == "/v1/evals/score":
+                b = self._read_json()
+                self._send(200, evaluate_four_gates(b))
                 return
             if method == "GET" and path == "/v1/handoffs":
                 self._send(200, {"handoffs": store.list_handoffs()})
