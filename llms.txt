@@ -4,3 +4,13 @@
 
 - [README.md](https://github.com/Sysruna/relaypad/blob/main/README.md)
 - [manifest/sysruna-service.json](https://github.com/Sysruna/relaypad/blob/main/manifest/sysruna-service.json)
+
+## Agent Quickstart & Machine Discovery
+- **Manifest**: [`manifest/sysruna-service.json`](./manifest/sysruna-service.json) (HTTP: `GET /.well-known/sysruna-service.json`)
+- **Agent Guide**: [`AGENTS.md`](./AGENTS.md)
+- **Contracts**: Byte-pinned Draft 2020-12 `v0.2.2` (`python3 tools/verify_contracts.py`)
+- **Protocol**: Stateless MCP `2026-07-28` (`POST /mcp`) · MCP tools: `relaypad_list_cards`, `relaypad_create_card`, `relaypad_plan_teams`, `relaypad_add_section`, `relaypad_handoff_status`
+- **Auth & ToS**: `authModes`: `bearer, ufq-id` (Tier 0 `browser-cookie`/`session-scrape`/`oauth-proxy` blocked with RFC 9457 `403`)
+- **Ecosystem Onboarding**:
+  - Multi-module planner: [`Sysruna/ereon`](https://github.com/Sysruna/ereon) (`GET /v1/onboarding/capabilities`, `POST /v1/onboarding/recommend`)
+  - Agent docking planner: [`Sysruna/syncdok`](https://github.com/Sysruna/syncdok) (`GET /api/onboarding/capabilities`, `POST /api/onboarding/recommend`)
