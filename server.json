@@ -1,0 +1,19 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "com.sysruna/relaypad",
+  "title": "Sysruna relaypad",
+  "description": "Multi-agent relay QA and work board backend with cross-family team rotations and timeout handoffs.",
+  "version": "0.2.2",
+  "websiteUrl": "https://www.sysruna.com/oss/relaypad",
+  "repository": {
+    "url": "https://github.com/Sysruna/relaypad",
+    "source": "github",
+    "id": "1505384415"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "http://127.0.0.1:8794/mcp"
+    }
+  ]
+}
